@@ -166,8 +166,12 @@ function parsePtjDetail(html) {
 // only a new row in partner_sites, as long as Mark is registered for it.
 // Tested on both events on 2026-10-17.
 const B2M_API = "https://www.b2match.com/b2md-api/v4/query";
+// An author's organisation is the participant's own `organisationName`
+// where the event asks for it, and otherwise the one on the person's
+// b2match profile: the Cluster 2 community platform leaves the first empty
+// on every entry (2026-12-01), so its entries came in with no organisation.
 const B2M_ENTRY = `id title type createdAt updatedAt shortDescription description
-  author{... on Participant{organisationName location{city country{name}} user{firstName lastName jobPosition}}}
+  author{... on Participant{organisationName location{city country{name}} user{firstName lastName jobPosition organisation{name}}}}
   elements{widget{subtype} value{... on MarketplaceClassifierConnection{nodes{name}}}}`;
 const B2M_LIST = `query($e:String!,$p:URI!,$a:String,$f:Int!,$o:OpportunityOrderBy){eventByEuidV2(euid:$e){... on Event{routeByPath(path:$p){__typename
   ... on OpportunitiesRoute{opportunitiesV2(filters:{orderBy:$o},page:{first:$f,after:$a}){pageInfo{hasNextPage endCursor} nodes{${B2M_ENTRY}}}}}}}}`;
@@ -291,7 +295,7 @@ async function b2mPages(ask, link) {
         out.push({
           ext_id: ext, url: link(x.id), contact: who || null,
           kind: b2mKind(g, x.type), looking_raw: g.Kind ?? g.Need ?? "",
-          country: x.author?.location?.country?.name ?? null, org: x.author?.organisationName || null,
+          country: x.author?.location?.country?.name ?? null, org: x.author?.organisationName || x.author?.user?.organisation?.name || null,
           topic: g.Topic || null, keywords: null, posted: b2mWhen(x.createdAt),
           list_text: [x.title, x.shortDescription].map(flat).filter(Boolean).join("\n"),
         });
@@ -333,7 +337,7 @@ function b2mEntry(o) {
     ["Stage", g.Stage ?? ""],
     ["Contact name", `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim()],
     ["Job position", flat(user.jobPosition)],
-    ["Organisation name", flat(who.organisationName)],
+    ["Organisation name", flat(who.organisationName || user.organisation?.name)],
     ["City", flat(loc.city)],
     ["Country", flat(loc.country?.name)],
     ["Last updated on the site", b2mWhen(o.updatedAt) ?? ""],
