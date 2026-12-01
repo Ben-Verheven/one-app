@@ -30,7 +30,9 @@ no file under `one-app/`. These are his choices, and what he dropped.
   are not copied, and the choice between the two kinds went from the desk
   and the phone. The copier takes a new one as it takes one too old, and
   puts away the ones already in, except the Marked and those made into a
-  lead (`putAwayOffers`).
+  lead (`putAwayOffers`). An entry whose site gives it no kind is read
+  from its own words since 2026-12-01, and put away only where they plainly
+  offer, so that a real search is never lost to a guess (`textKind`).
 - **Within a site**: what is new on top, then Marked, then the rest, each
   newest first (2026-10-16). Several entries can be picked at once and
   flagged together. No long value is hidden behind a "Show all".

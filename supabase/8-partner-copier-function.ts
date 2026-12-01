@@ -212,6 +212,21 @@ const b2mKind = (g, type) => {
   return /looking for (an? )?(additional )?partners?|seeking partners|seeks partner|partners for an existing/i.test(said) || /request/i.test(type) ? "seeks"
     : /looking to join|contribute .*with my expertise|offer|seeks consortium|looking for (an? )?consortium|consortium to join/i.test(said) || /experti[sz]e|service|product/i.test(type) ? "offers" : null;
 };
+// An entry whose event gives it no Kind at all (Cluster Health left 175 of
+// its newest 400 so, DUT 115, 2026-12-01) is read from its title and short
+// description, and taken as an offer only where they plainly offer: "we
+// offer", "looking to join a consortium", "expertise in", "as a partner".
+// Any sign of seeking partners, a coordinator, an invitation or a named
+// kind of organisation wanted leaves it unsorted, so that a real search is
+// never put away by a guess. Measured on that day's 400 unlabelled entries
+// of five events, read by hand: it took 117, every one an offer, and left
+// in the searches. Changing a pattern means reading them again.
+const OFFERS_TEXT = /\boffer(ing)?\b|(?<!everyday )(?<!local )(?<!daily )(?<!special )(?<!job )\boffers\b|partner offer|\b(looking|seek(s|ing)?|want(s|ing)?|wish(es|ing)?|aim(s|ing)?|interested|keen|open|available|ready|eager)\b[^.]{0,30}\bto join\b|\bjoin(ing)? (a |an |the )?(\w+[ -]){0,3}(consortium|consortia|proposals?|projects?)\b|\bseek(s|ing)? (\w+[ -]){0,4}(consortium|consortia)\b(?! partners?)|looking for (an? )?(\w+[ -]){0,3}(consortium|consortia)\b(?! partners?)|\bas an? (\w+[ -]){0,4}partner\b|\bour (expertise|services|capabilities|solutions?|platform|technology)\b|\bwe (provide|offer|deliver|bring|can contribute|contribute)\b|\bcan contribute\b|\bavailable (as|for)\b|\bexpertise in\b|\bexperts? (in|on)\b|\bresearch partner (on|for)\b|\bwe can (explore|support|help|provide)\b|\bwe help\b|\bavailability for\b|\bwould like to contribute\b|\bha(s|ve) the capacity\b/i;
+const SEEKS_TEXT = /\b(looking|search(ing)?|seek(s|ing)?|need(s|ed|ing)?|want(s|ed)?|invit(e|es|ing))\b (for )?(\w+[ -]){0,4}partners?\b(?! (seeks|looking))|\bpartners? (wanted|needed|sought)\b|\bwe are looking for\b|\bour consortium\b|\bconsortium (is )?(looking|seeking|searching)\b|\bjoin (us|our)\b|\bcoordinat(e|ing|or)\b[^.]{0,40}\b(looking|seek)|\b(aim(s|ing)?|plan(s|ning)?|intend(s|ing)?|will|going) to (lead|coordinate)\b|\bwe are coordinating\b|\bas (the )?coordinator\b|\binvitation\b|\b(are you|might be|may be) interested\b|\bwould you like\b|\bwe welcome\b|\b(looking for|seek(s|ing)?|search(ing)? for) (an?|the)? ?(\w+[ -]){0,3}(manufacturers?|providers?|suppliers?|developers?|compan(y|ies)|institutions?|universit(y|ies)|hospitals?|smes?|academics|clinicians|cities|municipalit(y|ies)|end[- ]users?)\b/i;
+const textKind = (title, short) => {
+  const t = `${title ?? ""}\n${short ?? ""}`;
+  return !SEEKS_TEXT.test(t) && OFFERS_TEXT.test(t) ? "offers" : null;
+};
 const b2mGroups = (elements) => {
   const out = {};
   for (const el of elements ?? []) {
@@ -294,7 +309,7 @@ async function b2mPages(ask, link) {
         const who = `${x.author?.user?.firstName ?? ""} ${x.author?.user?.lastName ?? ""}`.trim();
         out.push({
           ext_id: ext, url: link(x.id), contact: who || null,
-          kind: b2mKind(g, x.type), looking_raw: g.Kind ?? g.Need ?? "",
+          kind: b2mKind(g, x.type) ?? textKind(x.title, x.shortDescription), looking_raw: g.Kind ?? g.Need ?? "",
           country: x.author?.location?.country?.name ?? null, org: x.author?.organisationName || x.author?.user?.organisation?.name || null,
           topic: g.Topic || null, keywords: null, posted: b2mWhen(x.createdAt),
           list_text: [x.title, x.shortDescription].map(flat).filter(Boolean).join("\n"),
@@ -435,7 +450,7 @@ async function fetchB2oList(site) {
     return {
       ext_id: String(o.id), url: origin + (p.profile_url ?? "/marketplace"),
       contact: `${u.first_name ?? ""} ${u.last_name ?? ""}`.trim() || null,
-      kind: b2mKind(g, o.type), looking_raw: g.Kind ?? "",
+      kind: b2mKind(g, o.type) ?? textKind(o.title, null), looking_raw: g.Kind ?? "",
       country: p.country?.name ?? null, org: p.organisation_name || null,
       topic: g.Topic || null, keywords: null, posted: null,
       list_text: flat(o.title),
@@ -651,7 +666,7 @@ async function readList(site, now) {
   if (!rows.length) throw new Error("the list came back empty; the site may have changed its page");
 
   const have = new Map((await all(() =>
-    db.from("partner_entries").select("id, list_text, removed_at, before_watch").eq("site", site.id).order("id")
+    db.from("partner_entries").select("id, list_text, removed_at, before_watch, kind").eq("site", site.id).order("id")
   )).map((e) => [e.id, e]));
   // A venue Mark wants only the news of (`new_only`) takes the entries
   // already on its site at the first reading as seen before he watched:
@@ -693,6 +708,9 @@ async function readList(site, now) {
     }
     else if ((old.list_text ?? "") !== (r.list_text ?? "") || old.removed_at)
       changed.push({ id, ...base, last_seen: now, removed_at: null, needs_fetch: !old.before_watch });
+    // An entry copied while its kind was unknown takes the kind read since,
+    // so that `putAwayOffers` reaches one that plainly offers.
+    else if (!old.kind && r.kind) changed.push({ id, kind: r.kind, last_seen: now });
     else seen.push(id);
   }
   const gone = [...have.values()].filter((e) => !ids.has(e.id) && !e.removed_at).map((e) => e.id);
