@@ -268,6 +268,18 @@ desk, the call notes on either.
   opens on a tap (`errLine`), and the check's line at the foot counts the
   problems the same way.
 
+## The feed to another app
+
+- **Another app takes the descriptions** (2026-12-01), one in another
+  repository and another Supabase project, which collects them from
+  `partner-feed` with a password of its own (11-partner-feed.sql and
+  12-partner-feed-function.ts). Chosen over Mark's Place sending to it,
+  which would keep the other project's key here, and over a file now and
+  then. **Only the descriptions**: venue, the copied facts and texts, the
+  dates and every earlier copy; none of his Marked, Binned, Why or leads,
+  and which entries go is decided without them (how is at the head of the
+  function).
+
 ## Kept for later
 
 - Ideas he liked (2026-10-16): a
